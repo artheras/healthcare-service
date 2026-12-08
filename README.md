@@ -21,9 +21,28 @@ Optionally set `NCBI_CONTACT_EMAIL` to your own contact address.
 Use the appropriate configuration in `examples/`, replacing the interpreter path
 with the absolute path of the installed environment. `-I` prevents workspace or
 PYTHONPATH modules from shadowing the service. Merge entries into existing host
-configuration; do not replace unrelated servers. These are local stdio configurations;
-ChatGPT remote connectors need a separately deployed authenticated HTTP adapter,
-which this version does not provide.
+configuration; do not replace unrelated servers. These are local stdio configurations.
+
+## Streamable HTTP
+
+The server can also run over Streamable HTTP instead of stdio:
+
+```sh
+.venv/bin/python -I -m aria_healthcare.server --transport streamable-http --host 127.0.0.1 --port 8767
+```
+
+MCP JSON-RPC requests are accepted with `POST /mcp` (or `POST /`); `GET /healthz`
+returns a liveness payload. The HTTP listener binds to loopback by default. To
+require a Bearer token on every HTTP request, pass `--auth-token <token>` or set
+`HEALTHCARE_SERVICE_BEARER_TOKEN`; requests without a matching
+`Authorization: Bearer <token>` header get `401 Unauthorized`. The server refuses
+to bind to a non-loopback host (for example `0.0.0.0`) unless a token is
+configured. Binding to loopback without a token keeps the previous unauthenticated
+local behavior.
+
+This built-in listener uses plain HTTP and a single shared token. Remote
+connectors such as ChatGPT still need a separately deployed adapter that
+terminates TLS and handles their authentication.
 
 ## Research flow
 

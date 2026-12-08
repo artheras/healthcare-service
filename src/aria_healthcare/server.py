@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import hmac
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
@@ -282,10 +283,31 @@ def build_arg_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--host", default="127.0.0.1", help="HTTP bind host.")
     parser.add_argument("--port", type=int, default=8767, help="HTTP bind port.")
+    parser.add_argument(
+        "--auth-token",
+        default=os.environ.get("HEALTHCARE_SERVICE_BEARER_TOKEN", ""),
+        help="Optional Bearer token required on streamable-http requests (or set HEALTHCARE_SERVICE_BEARER_TOKEN).",
+    )
     return parser
 
 
-def make_http_handler(server: Server):
+_LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
+
+def _is_loopback_host(host: str) -> bool:
+    return host.strip().lower() in _LOOPBACK_HOSTS
+
+
+def _bearer_authorized(headers, token: str) -> bool:
+    """Constant-time check of ``Authorization: Bearer <token>``."""
+    provided = headers.get("Authorization") or ""
+    prefix = "Bearer "
+    if not provided.startswith(prefix):
+        return False
+    return hmac.compare_digest(provided[len(prefix):].encode("utf-8"), token.encode("utf-8"))
+
+
+def make_http_handler(server: Server, auth_token: str | None = None):
     lock = threading.Lock()
 
     class _McpHttpHandler(BaseHTTPRequestHandler):
@@ -300,13 +322,29 @@ def make_http_handler(server: Server):
             self.end_headers()
             self.wfile.write(raw)
 
+        def _authorized(self) -> bool:
+            if not auth_token or _bearer_authorized(self.headers, auth_token):
+                return True
+            raw = b'{"error":"Unauthorized"}'
+            self.send_response(401)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("WWW-Authenticate", "Bearer")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+            return False
+
         def do_GET(self) -> None:  # noqa: N802
+            if not self._authorized():
+                return
             if self.path == "/healthz":
                 self._send_json(200, {"status": "ok", "service": "aria-healthcare", "version": __version__, "transport": "streamable-http"})
             else:
                 self._send_json(404, {"error": "Not found"})
 
         def do_POST(self) -> None:  # noqa: N802
+            if not self._authorized():
+                return
             if self.path not in ("/", "/mcp"):
                 self._send_json(404, {"error": "Not found"})
                 return
@@ -340,7 +378,12 @@ def main(argv: list[str] | None = None):
     server = Server(service, transport=args.transport)
     try:
         if args.transport == "streamable-http":
-            http_srv = ThreadingHTTPServer((args.host, args.port), make_http_handler(server))
+            token = (args.auth_token or "").strip()
+            if not _is_loopback_host(args.host) and not token:
+                raise SystemExit(
+                    "Refusing to bind streamable-http to a non-loopback host without --auth-token or HEALTHCARE_SERVICE_BEARER_TOKEN."
+                )
+            http_srv = ThreadingHTTPServer((args.host, args.port), make_http_handler(server, auth_token=token or None))
             try:
                 http_srv.serve_forever()
             finally:
