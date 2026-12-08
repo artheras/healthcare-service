@@ -2,7 +2,7 @@
   "servers": [{
     "name": "aria-healthcare",
     "command": "/ABSOLUTE/PATH/TO/VENV/bin/python",
-    "args": ["-I", "-m", "aria_healthcare.server"],
+    "args": ["-I", "-m", "aria_healthcare.server", "--workspace", "/ABSOLUTE/PATH/TO/PROJECT/research-workspace"],
     "env": {"ARIA_HEALTH_ALLOW_NETWORK": "0"},
     "timeout": 120,
     "enabled": true,
