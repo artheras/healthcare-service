@@ -190,3 +190,19 @@ public-literature research only and cannot receive patient records or approve
 clinical use. Production storage and networking require explicit operator setup.
 Plugin workflows and host templates are maintained in
 [aria-plugins](https://github.com/artheras/aria-plugins).
+
+### Inspect a task's local revision history
+
+With the service installed, run the following against the same project
+workspace that created the task:
+
+```sh
+aria-healthcare-history --workspace /path/to/research-workspace --task-id <task-id>
+```
+
+The command opens the existing workspace read-only and prints JSON with
+revision numbers, timestamps, workflow stages and snapshot-digest links.
+It omits draft text, literature, criteria and reviewer notes. A missing
+revision, digest mismatch, or mismatch with the current task produces an
+error instead of a valid history. This is a local consistency check, not
+proof of reviewer identity, scientific validity, or tamper-proof storage.

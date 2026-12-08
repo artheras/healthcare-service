@@ -12,6 +12,7 @@ dependencies = []
 
 [project.scripts]
 aria-healthcare = "aria_healthcare.server:main"
+aria-healthcare-history = "aria_healthcare.history:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
