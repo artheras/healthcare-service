@@ -110,23 +110,26 @@ class StreamableHttpAuthTests(unittest.TestCase):
             return e.code
 
     def test_streamable_http_bearer_auth(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            svc = ResearchService(Path(tmp), PubMedClient(enabled=False))
-            self.addCleanup(svc.close)
-            base = self._start(make_http_handler(Server(svc, transport="streamable-http"), auth_token="health-secret"))
-            rpc = {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}
-            self.assertEqual(self._status(base + "/healthz"), 401)
-            self.assertEqual(self._status(base + "/mcp", rpc), 401)
-            self.assertEqual(self._status(base + "/mcp", rpc, "Bearer wrong"), 401)
-            self.assertEqual(self._status(base + "/mcp", rpc, "health-secret"), 401)
-            self.assertEqual(self._status(base + "/healthz", auth="Bearer health-secret"), 200)
-            self.assertEqual(self._status(base + "/mcp", rpc, "Bearer health-secret"), 200)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        svc = ResearchService(Path(tmp.name), PubMedClient(enabled=False))
+        self.addCleanup(svc.close)
+        base = self._start(make_http_handler(Server(svc, transport="streamable-http"), auth_token="health-secret"))
+        rpc = {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}
+        self.assertEqual(self._status(base + "/healthz"), 401)
+        self.assertEqual(self._status(base + "/mcp", rpc), 401)
+        self.assertEqual(self._status(base + "/mcp", rpc, "Bearer wrong"), 401)
+        self.assertEqual(self._status(base + "/mcp", rpc, "health-secret"), 401)
+        self.assertEqual(self._status(base + "/healthz", auth="Bearer health-secret"), 200)
+        self.assertEqual(self._status(base + "/mcp", rpc, "Bearer health-secret"), 200)
 
     def test_streamable_http_non_loopback_requires_token(self):
         with mock.patch.dict(os.environ):
             os.environ.pop("HEALTHCARE_SERVICE_BEARER_TOKEN", None)
             self.assertEqual(build_arg_parser().parse_args([]).auth_token, "")
-            with tempfile.TemporaryDirectory() as tmp, self.assertRaisesRegex(SystemExit, "Refusing to bind"):
-                server_main(["--workspace", tmp, "--transport", "streamable-http", "--host", "0.0.0.0"])
+            tmp = tempfile.TemporaryDirectory()
+            self.addCleanup(tmp.cleanup)
+            with self.assertRaisesRegex(SystemExit, "Refusing to bind"):
+                server_main(["--workspace", tmp.name, "--transport", "streamable-http", "--host", "0.0.0.0"])
             os.environ["HEALTHCARE_SERVICE_BEARER_TOKEN"] = "env-secret"
             self.assertEqual(build_arg_parser().parse_args([]).auth_token, "env-secret")
