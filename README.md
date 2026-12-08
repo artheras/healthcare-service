@@ -18,10 +18,14 @@ Network access defaults to off. Enable `ARIA_HEALTH_ALLOW_NETWORK=1` in the host
 MCP configuration only for public literature queries; these queries go to NCBI.
 Optionally set `NCBI_CONTACT_EMAIL` to your own contact address.
 
-Use the appropriate configuration in `examples/`, replacing the interpreter path
-with the absolute path of the installed environment. `-I` prevents workspace or
-PYTHONPATH modules from shadowing the service. Merge entries into existing host
-configuration; do not replace unrelated servers. These are local stdio configurations.
+Use the appropriate local stdio configuration in `examples/`. Replace the
+interpreter placeholder with the absolute path to the installed environment, and
+replace the `--workspace` placeholder with an absolute directory unique to this
+project. Reuse that same directory when restarting the server to resume its tasks.
+If retrofitting an existing setup, omitting `--workspace` previously used
+`~/.aria-healthcare`; point back to that directory if you need its records.
+`-I` prevents workspace or PYTHONPATH modules from shadowing the service. Merge
+entries into existing host configuration; do not replace unrelated servers.
 
 ## Streamable HTTP
 
