@@ -26,3 +26,12 @@ does not diagnose or prescribe.
    `health_fetch_article` to retrieve public abstracts and hashes.
 3. **Bundle & Audit**: Call `health_create_bundle`, `health_audit_bundle`, and
    `health_export_bundle` to produce a verifiable evidence artifact.
+
+## Additional public sources
+
+`health_search_trials` and `health_fetch_trial` read ClinicalTrials.gov registry
+records; `health_search_drug_adverse_events`, `health_search_drug_labels` and
+`health_search_drug_recalls` read openFDA. Use public terms only and cite the returned
+source URLs and `content_sha256`. Registry registration, label text and adverse event
+reports are not proof of safety or efficacy, and evidence bundles still accept only
+retrieved PubMed abstract quotations.

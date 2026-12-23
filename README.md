@@ -92,6 +92,41 @@ Sources: [NCBI APIs](https://www.ncbi.nlm.nih.gov/home/develop/api/),
 [PMC reuse and retrieval rules](https://pmc.ncbi.nlm.nih.gov/tools/developers/).
 Article licenses vary. This service fetches PubMed abstracts, not PMC full text.
 
+## ClinicalTrials.gov and openFDA sources
+
+Five additional read-only tools query other public biomedical sources. They use the
+same `ARIA_HEALTH_ALLOW_NETWORK=1` switch as PubMed, the same fixed-origin HTTPS
+requests without redirects, bounded response sizes and bounded retries for transient
+errors. They do not write to the workspace; every response carries `retrieved_at`,
+a `content_sha256` over the structured content, and source provenance.
+
+- `health_search_trials(condition?, intervention?, term?, status?, phase?, limit?)`
+  searches ClinicalTrials.gov API v2. At least one of `condition`, `intervention` or
+  `term` is required. `status` and `phase` are enumerated registry values. Each hit
+  includes its NCT ID and `https://clinicaltrials.gov/study/<NCT_ID>` URL.
+- `health_fetch_trial(nct_id)` returns a structured registry record: titles, status,
+  sponsor, design, arms and interventions, primary/secondary outcomes, eligibility,
+  references (with PMIDs when present) and the study URL. Posted results data,
+  documents and contact details are not included.
+- `health_search_drug_adverse_events(drug, reaction?, serious_only?, limit?)` searches
+  openFDA FAERS reports by reported drug name. Reports are voluntary and unverified;
+  they do not show that a drug caused an event and cannot be used to compute incidence.
+- `health_search_drug_labels(drug, limit?)` searches openFDA structured product labels
+  by brand, generic or substance name and returns bounded label sections (for example
+  boxed warning, indications, contraindications, warnings) plus a DailyMed link.
+- `health_search_drug_recalls(drug?, classification?, status?, limit?)` searches openFDA
+  drug enforcement recalls. At least one filter is required.
+
+openFDA answers "no matches" with HTTP 404; these tools return an empty result list
+instead of an error. A persistent HTTP 429 is reported as a rate-limit error after
+bounded retries; no result is fabricated. An optional `OPENFDA_API_KEY` raises the
+provider's rate limits; it is sent only to `api.fda.gov` and never appears in tool
+output. Registry and openFDA records are provider-submitted, unvalidated data and
+require human review like PubMed abstracts. `health_capabilities` lists all providers.
+
+Sources: [ClinicalTrials.gov API](https://clinicaltrials.gov/data-api/api),
+[openFDA](https://open.fda.gov/apis/).
+
 ## Versioned research tasks
 
 Use `health_create_task` with a question and explicit inclusion/exclusion criteria.

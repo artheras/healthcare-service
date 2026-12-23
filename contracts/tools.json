@@ -605,6 +605,206 @@
         "idempotentHint": true,
         "openWorldHint": false
       }
+    },
+    {
+      "name": "health_search_trials",
+      "description": "Search PUBLIC ClinicalTrials.gov registry records by condition, intervention, free-text term, overall status and/or phase. PUBLIC terms only; the query is sent to the provider. Never send patient records or private data. Registration is not evidence of safety or efficacy.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "condition": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "intervention": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "term": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE_NOT_RECRUITING",
+              "COMPLETED",
+              "ENROLLING_BY_INVITATION",
+              "NOT_YET_RECRUITING",
+              "RECRUITING",
+              "SUSPENDED",
+              "TERMINATED",
+              "WITHDRAWN",
+              "AVAILABLE",
+              "NO_LONGER_AVAILABLE",
+              "TEMPORARILY_NOT_AVAILABLE",
+              "APPROVED_FOR_MARKETING",
+              "WITHHELD",
+              "UNKNOWN"
+            ]
+          },
+          "phase": {
+            "type": "string",
+            "enum": [
+              "EARLY_PHASE1",
+              "PHASE1",
+              "PHASE2",
+              "PHASE3",
+              "PHASE4",
+              "NA"
+            ]
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "health_fetch_trial",
+      "description": "Retrieve a structured ClinicalTrials.gov study record by NCT ID with sponsor, design, arms, outcomes, eligibility, references and source URL. Registry record only; posted results data are not included.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "nct_id": {
+            "type": "string",
+            "pattern": "^[Nn][Cc][Tt][0-9]{8}$"
+          }
+        },
+        "required": [
+          "nct_id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "health_search_drug_adverse_events",
+      "description": "Search PUBLIC openFDA FAERS adverse event reports by drug name, optionally narrowed by MedDRA reaction term or serious reports only. PUBLIC terms only; the query is sent to the provider. Never send patient records or private data. Reports do not establish causation.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "drug": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "reaction": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "serious_only": {
+            "type": "boolean"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20
+          }
+        },
+        "required": [
+          "drug"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "health_search_drug_labels",
+      "description": "Search PUBLIC openFDA drug labeling (SPL) by brand, generic or substance name and return bounded label sections such as boxed warnings, indications and contraindications. PUBLIC terms only; the query is sent to the provider. Never send patient records or private data. Not medical advice.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "drug": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10
+          }
+        },
+        "required": [
+          "drug"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "health_search_drug_recalls",
+      "description": "Search PUBLIC openFDA drug enforcement recalls by product description term, classification (Class I/II/III) and/or status. PUBLIC terms only; the query is sent to the provider. Never send patient records or private data.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "drug": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "classification": {
+            "type": "string",
+            "enum": [
+              "Class I",
+              "Class II",
+              "Class III"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "Ongoing",
+              "Completed",
+              "Terminated",
+              "Pending"
+            ]
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
     }
   ]
 }

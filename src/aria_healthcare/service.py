@@ -10,6 +10,8 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .clinicaltrials import ClinicalTrialsClient
+from .openfda import OpenFDAClient
 from .pubmed import bounded_text, canonical, digest, pmid
 
 
@@ -38,10 +40,13 @@ def parse_json(value):
 
 
 class ResearchService:
-    def __init__(self, workspace, client):
+    def __init__(self, workspace, client, *, trials=None, openfda=None):
         self.workspace = Path(workspace).expanduser().resolve()
         self.workspace.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.client = client
+        # Extra public sources follow the PubMed network switch unless injected explicitly.
+        self.trials = trials if trials is not None else ClinicalTrialsClient(enabled=bool(getattr(client, "enabled", False)))
+        self.openfda = openfda if openfda is not None else OpenFDAClient(enabled=bool(getattr(client, "enabled", False)))
         db = self.workspace / "research.sqlite3"
         if db.is_symlink():
             raise ValueError("Workspace database must not be a symlink")
@@ -74,7 +79,10 @@ class ResearchService:
 
     def capabilities(self):
         return {"version": "0.1.0", "purpose": "public biomedical literature research",
-                "network_enabled": self.client.enabled, "providers": ["NCBI PubMed"],
+                "network_enabled": self.client.enabled, "providers": ["NCBI PubMed", "ClinicalTrials.gov API v2", "openFDA"],
+                "provider_network_enabled": {"NCBI PubMed": bool(self.client.enabled),
+                                             "ClinicalTrials.gov API v2": bool(self.trials.enabled),
+                                             "openFDA": bool(self.openfda.enabled)},
                 "evidence_scope": "metadata_and_abstracts_only", "full_text": False,
                 "clinical_decisions": False, "patient_records": False,
                 "human_review_required": True, "scientifically_verified": None,
@@ -86,6 +94,22 @@ class ResearchService:
         identifier = uuid.uuid4().hex
         self._save("search", identifier, result)
         return {"search_id": identifier, **result}
+
+    def search_trials(self, condition=None, intervention=None, term=None, status=None, phase=None, limit=10):
+        return self.trials.search(condition=condition, intervention=intervention, term=term,
+                                  status=status, phase=phase, limit=limit)
+
+    def trial(self, identifier):
+        return self.trials.fetch(identifier)
+
+    def drug_adverse_events(self, drug, reaction=None, serious_only=False, limit=10):
+        return self.openfda.adverse_events(drug, reaction=reaction, serious_only=serious_only, limit=limit)
+
+    def drug_labels(self, drug, limit=5):
+        return self.openfda.labels(drug, limit=limit)
+
+    def drug_recalls(self, drug=None, classification=None, status=None, limit=10):
+        return self.openfda.recalls(drug=drug, classification=classification, status=status, limit=limit)
 
     def article(self, identifier, refresh=False):
         identifier = pmid(identifier)
