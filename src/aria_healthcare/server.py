@@ -16,6 +16,8 @@ from .service import ResearchService, parse_json
 
 from .tasks import TaskService
 from .navigation import NavigationService
+from .clinicaltrials import PHASES, STATUSES, ClinicalTrialsClient
+from .openfda import RECALL_CLASSES, RECALL_STATUSES, OpenFDAClient
 
 PROTOCOLS = ("2025-06-18", "2024-11-05")
 MAX_LINE = 600_000
@@ -116,6 +118,32 @@ DEFINITIONS.update({
 })
 
 
+TERM = {"type": "string", "minLength": 1, "maxLength": 300}
+PUBLIC_ONLY = " PUBLIC terms only; the query is sent to the provider. Never send patient records or private data."
+DEFINITIONS.update({
+    "health_search_trials": ("Search PUBLIC ClinicalTrials.gov registry records by condition, intervention, free-text term, overall status and/or phase." + PUBLIC_ONLY + " Registration is not evidence of safety or efficacy.",
+                             schema({"condition": TERM, "intervention": TERM, "term": {**TERM, "maxLength": 500},
+                                     "status": {"type": "string", "enum": list(STATUSES)},
+                                     "phase": {"type": "string", "enum": list(PHASES)},
+                                     "limit": {"type": "integer", "minimum": 1, "maximum": 20}}), True),
+    "health_fetch_trial": ("Retrieve a structured ClinicalTrials.gov study record by NCT ID with sponsor, design, arms, outcomes, eligibility, references and source URL. Registry record only; posted results data are not included.",
+                           schema({"nct_id": {"type": "string", "pattern": "^[Nn][Cc][Tt][0-9]{8}$"}}, ["nct_id"]), True),
+    "health_search_drug_adverse_events": ("Search PUBLIC openFDA FAERS adverse event reports by drug name, optionally narrowed by MedDRA reaction term or serious reports only." + PUBLIC_ONLY + " Reports do not establish causation.",
+                                          schema({"drug": {**TERM, "maxLength": 200}, "reaction": {**TERM, "maxLength": 200},
+                                                  "serious_only": {"type": "boolean"},
+                                                  "limit": {"type": "integer", "minimum": 1, "maximum": 20}}, ["drug"]), True),
+    "health_search_drug_labels": ("Search PUBLIC openFDA drug labeling (SPL) by brand, generic or substance name and return bounded label sections such as boxed warnings, indications and contraindications." + PUBLIC_ONLY + " Not medical advice.",
+                                  schema({"drug": {**TERM, "maxLength": 200}, "limit": {"type": "integer", "minimum": 1, "maximum": 10}}, ["drug"]), True),
+    "health_search_drug_recalls": ("Search PUBLIC openFDA drug enforcement recalls by product description term, classification (Class I/II/III) and/or status." + PUBLIC_ONLY,
+                                   schema({"drug": {**TERM, "maxLength": 200},
+                                           "classification": {"type": "string", "enum": list(RECALL_CLASSES)},
+                                           "status": {"type": "string", "enum": list(RECALL_STATUSES)},
+                                           "limit": {"type": "integer", "minimum": 1, "maximum": 20}}), True),
+})
+NETWORK_TOOLS = {"health_search_pubmed", "health_fetch_article", "health_search_trials", "health_fetch_trial",
+                 "health_search_drug_adverse_events", "health_search_drug_labels", "health_search_drug_recalls"}
+
+
 def validate(value, rule):
     kind = rule.get("type")
     if kind == "object":
@@ -210,7 +238,7 @@ class Server:
             return {**reply, "result": {"tools": [
                 {"name": name, "description": description, "inputSchema": shape,
                  "annotations": {"readOnlyHint": readonly, "destructiveHint": False,
-                                 "idempotentHint": readonly, "openWorldHint": name in {"health_search_pubmed", "health_fetch_article"}}}
+                                 "idempotentHint": readonly, "openWorldHint": name in NETWORK_TOOLS}}
                 for name, (description, shape, readonly) in DEFINITIONS.items()]}}
         if method != "tools/call":
             return {**reply, "error": {"code": -32601, "message": "Method not found"}}
@@ -254,6 +282,16 @@ class Server:
                 result = svc.search(**args)
             elif name == "health_fetch_article":
                 result = svc.article(args["pmid"], args.get("refresh", False))
+            elif name == "health_search_trials":
+                result = svc.search_trials(**args)
+            elif name == "health_fetch_trial":
+                result = svc.trial(args["nct_id"])
+            elif name == "health_search_drug_adverse_events":
+                result = svc.drug_adverse_events(**args)
+            elif name == "health_search_drug_labels":
+                result = svc.drug_labels(**args)
+            elif name == "health_search_drug_recalls":
+                result = svc.drug_recalls(**args)
             elif name == "health_create_bundle":
                 result = svc.create_bundle(**args)
             elif name == "health_audit_bundle":
@@ -372,9 +410,10 @@ def make_http_handler(server: Server, auth_token: str | None = None):
 
 def main(argv: list[str] | None = None):
     args = build_arg_parser().parse_args(argv)
-    client = PubMedClient(enabled=os.getenv("ARIA_HEALTH_ALLOW_NETWORK") == "1",
-                          email=os.getenv("NCBI_CONTACT_EMAIL", ""))
-    service = ResearchService(args.workspace, client)
+    network = os.getenv("ARIA_HEALTH_ALLOW_NETWORK") == "1"
+    client = PubMedClient(enabled=network, email=os.getenv("NCBI_CONTACT_EMAIL", ""))
+    service = ResearchService(args.workspace, client, trials=ClinicalTrialsClient(enabled=network),
+                              openfda=OpenFDAClient(enabled=network))
     server = Server(service, transport=args.transport)
     try:
         if args.transport == "streamable-http":
