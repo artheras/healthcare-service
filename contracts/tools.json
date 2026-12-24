@@ -805,6 +805,116 @@
         "idempotentHint": true,
         "openWorldHint": true
       }
+    },
+    {
+      "name": "health_normalize_fhir",
+      "description": "Validate and summarize a caller-provided FHIR R4 resource or Bundle OFFLINE, grouped by USCDI data classes (Patient demographics, Conditions, Medications, Allergies, Observations/Vital Signs/Labs, Immunizations, Procedures, DiagnosticReports and others). Patient names, identifiers, telecom, addresses and contacts are redacted and birth dates reduced to year unless redact_identifiers is false. Nothing is stored or sent anywhere; not a diagnosis or full profile validation.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "fhir_json": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 400000
+          },
+          "redact_identifiers": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "fhir_json"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "health_read_fhir",
+      "description": "Read-only HTTP GET against an operator-allowlisted (ARIA_HEALTH_FHIR_ALLOWED_BASES) public HTTPS FHIR R4 server: read one resource by resource_id, or search a resource type by patient, category, code, status and/or date. Private, loopback and non-allowlisted targets and redirects are refused; no credentials are sent. Returns the same redacted USCDI-aligned summary as health_normalize_fhir. Requires ARIA_HEALTH_ALLOW_NETWORK=1.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "base_url": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 500
+          },
+          "resource_type": {
+            "type": "string",
+            "enum": [
+              "Patient",
+              "Condition",
+              "MedicationRequest",
+              "MedicationStatement",
+              "AllergyIntolerance",
+              "Observation",
+              "Immunization",
+              "Procedure",
+              "DiagnosticReport",
+              "Encounter",
+              "DocumentReference",
+              "CarePlan",
+              "CareTeam",
+              "Goal",
+              "Device",
+              "ServiceRequest",
+              "Coverage"
+            ]
+          },
+          "resource_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9\\-\\.]{1,64}$"
+          },
+          "patient": {
+            "type": "string",
+            "pattern": "^(Patient/)?[A-Za-z0-9\\-\\.]{1,64}$"
+          },
+          "category": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "status": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "date": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 12
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "redact_identifiers": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "base_url",
+          "resource_type"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
     }
   ]
 }

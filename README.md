@@ -127,6 +127,50 @@ require human review like PubMed abstracts. `health_capabilities` lists all prov
 Sources: [ClinicalTrials.gov API](https://clinicaltrials.gov/data-api/api),
 [openFDA](https://open.fda.gov/apis/).
 
+## Read-only USCDI / FHIR R4 layer
+
+Two read-only tools add a compatibility layer for FHIR R4 records aligned with USCDI
+data classes. They never write to a FHIR server, never store FHIR content in the
+workspace, and never interpret records clinically. Only the tool name and status are
+logged.
+
+- `health_normalize_fhir(fhir_json, redact_identifiers?)` works fully offline on a
+  caller-provided FHIR R4 resource or Bundle (up to 400,000 characters). Each resource
+  is checked for basic structure (resourceType, id format, elements expected for
+  Patient, Condition, MedicationRequest, MedicationStatement, AllergyIntolerance,
+  Observation, Immunization, Procedure, DiagnosticReport and Encounter) and summarized
+  under its USCDI data class: Patient Demographics, Problems, Medications, Allergies
+  and Intolerances, Vital Signs, Laboratory, Immunizations, Procedures, Diagnostic
+  reports and others. Observations are split into Vital Signs, Laboratory and other
+  observations by their category. Every record carries provenance: the relative
+  `Type/id` reference, `meta.versionId`, `meta.lastUpdated`, `meta.source`, declared
+  profiles, the Bundle `fullUrl`, and a SHA-256 of the resource. References are reduced
+  to `Type/id`. The result also reports resource-type and USCDI-class counts, issue
+  counts and a SHA-256 of the input. At most 500 Bundle entries are summarized.
+- `health_read_fhir(base_url, resource_type, resource_id?, patient?, category?, code?,
+  status?, date?, limit?, redact_identifiers?)` sends a single HTTP GET to a FHIR R4
+  server and returns the same summary. It requires `ARIA_HEALTH_ALLOW_NETWORK=1` and an
+  operator allowlist in `ARIA_HEALTH_FHIR_ALLOWED_BASES` (comma-separated base URLs);
+  without an allowlist every server read is refused. The base URL must match an
+  allowlist entry exactly and must be HTTPS on port 443 without credentials, query or
+  fragment. Loopback, private, link-local and otherwise non-public IP literals are
+  rejected, as are hosts that resolve to any non-public address, `localhost` and
+  `.local`/`.internal` names. Redirects are refused and no credentials are sent.
+  `resource_id` reads one resource; otherwise at least one of `patient`, `category`,
+  `code`, `status` or `date` is required, and `limit` (1..50, default 20) sets
+  `_count`. Search parameters are validated so they cannot inject extra query
+  parameters. Next-page links are not followed.
+
+Privacy: by default Patient names, identifiers, telecom, addresses, contacts and photos
+are omitted (the omitted field names are listed), and birth dates are reduced to the
+year. Setting `redact_identifiers` to false returns names, full birth dates and the
+identifier count instead; use it only where the caller is authorized to see them.
+Narrative `text` blocks and binary attachments are never returned. These checks are
+structural and are not a full FHIR or US Core profile validation, a diagnosis, or a
+clinical recommendation. Server responses are untrusted data.
+
+Sources: [FHIR R4](https://hl7.org/fhir/R4/), [USCDI](https://www.healthit.gov/isp/united-states-core-data-interoperability-uscdi).
+
 ## Versioned research tasks
 
 Use `health_create_task` with a question and explicit inclusion/exclusion criteria.

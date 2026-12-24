@@ -315,7 +315,7 @@ class MCPSourceToolsTests(unittest.TestCase):
                 service.search_trials(condition="fixture")
         finally:
             service.close()
-        self.assertEqual(len(DEFINITIONS), 23)
+        self.assertEqual(len(DEFINITIONS), 25)
 
 
 if __name__ == "__main__":
