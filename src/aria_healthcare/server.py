@@ -18,6 +18,7 @@ from .tasks import TaskService
 from .navigation import NavigationService
 from .clinicaltrials import PHASES, STATUSES, ClinicalTrialsClient
 from .openfda import RECALL_CLASSES, RECALL_STATUSES, OpenFDAClient
+from .fhir import SEARCHABLE, FhirReader, MAX_INPUT_CHARS
 
 PROTOCOLS = ("2025-06-18", "2024-11-05")
 MAX_LINE = 600_000
@@ -140,8 +141,24 @@ DEFINITIONS.update({
                                            "status": {"type": "string", "enum": list(RECALL_STATUSES)},
                                            "limit": {"type": "integer", "minimum": 1, "maximum": 20}}), True),
 })
+DEFINITIONS.update({
+    "health_normalize_fhir": ("Validate and summarize a caller-provided FHIR R4 resource or Bundle OFFLINE, grouped by USCDI data classes (Patient demographics, Conditions, Medications, Allergies, Observations/Vital Signs/Labs, Immunizations, Procedures, DiagnosticReports and others). Patient names, identifiers, telecom, addresses and contacts are redacted and birth dates reduced to year unless redact_identifiers is false. Nothing is stored or sent anywhere; not a diagnosis or full profile validation.",
+                             schema({"fhir_json": {"type": "string", "minLength": 2, "maxLength": MAX_INPUT_CHARS},
+                                     "redact_identifiers": {"type": "boolean"}}, ["fhir_json"]), True),
+    "health_read_fhir": ("Read-only HTTP GET against an operator-allowlisted (ARIA_HEALTH_FHIR_ALLOWED_BASES) public HTTPS FHIR R4 server: read one resource by resource_id, or search a resource type by patient, category, code, status and/or date. Private, loopback and non-allowlisted targets and redirects are refused; no credentials are sent. Returns the same redacted USCDI-aligned summary as health_normalize_fhir. Requires ARIA_HEALTH_ALLOW_NETWORK=1.",
+                         schema({"base_url": {"type": "string", "minLength": 8, "maxLength": 500},
+                                 "resource_type": {"type": "string", "enum": list(SEARCHABLE)},
+                                 "resource_id": {"type": "string", "pattern": r"^[A-Za-z0-9\-\.]{1,64}$"},
+                                 "patient": {"type": "string", "pattern": r"^(Patient/)?[A-Za-z0-9\-\.]{1,64}$"},
+                                 "category": {"type": "string", "minLength": 1, "maxLength": 64},
+                                 "code": {"type": "string", "minLength": 1, "maxLength": 200},
+                                 "status": {"type": "string", "minLength": 1, "maxLength": 200},
+                                 "date": {"type": "string", "minLength": 4, "maxLength": 12},
+                                 "limit": {"type": "integer", "minimum": 1, "maximum": 50},
+                                 "redact_identifiers": {"type": "boolean"}}, ["base_url", "resource_type"]), True),
+})
 NETWORK_TOOLS = {"health_search_pubmed", "health_fetch_article", "health_search_trials", "health_fetch_trial",
-                 "health_search_drug_adverse_events", "health_search_drug_labels", "health_search_drug_recalls"}
+                 "health_search_drug_adverse_events", "health_search_drug_labels", "health_search_drug_recalls", "health_read_fhir"}
 
 
 def validate(value, rule):
@@ -292,6 +309,10 @@ class Server:
                 result = svc.drug_labels(**args)
             elif name == "health_search_drug_recalls":
                 result = svc.drug_recalls(**args)
+            elif name == "health_normalize_fhir":
+                result = svc.normalize_fhir(args["fhir_json"], args.get("redact_identifiers", True))
+            elif name == "health_read_fhir":
+                result = svc.read_fhir(**args)
             elif name == "health_create_bundle":
                 result = svc.create_bundle(**args)
             elif name == "health_audit_bundle":
@@ -413,7 +434,8 @@ def main(argv: list[str] | None = None):
     network = os.getenv("ARIA_HEALTH_ALLOW_NETWORK") == "1"
     client = PubMedClient(enabled=network, email=os.getenv("NCBI_CONTACT_EMAIL", ""))
     service = ResearchService(args.workspace, client, trials=ClinicalTrialsClient(enabled=network),
-                              openfda=OpenFDAClient(enabled=network))
+                              openfda=OpenFDAClient(enabled=network),
+                              fhir=FhirReader(enabled=network))
     server = Server(service, transport=args.transport)
     try:
         if args.transport == "streamable-http":
