@@ -100,6 +100,21 @@ requests without redirects, bounded response sizes and bounded retries for trans
 errors. They do not write to the workspace; every response carries `retrieved_at`,
 a `content_sha256` over the structured content, and source provenance.
 
+## Verifiable receipts
+
+The ClinicalTrials.gov and openFDA tools (`health_search_trials`, `health_fetch_trial`,
+`health_search_drug_adverse_events`, `health_search_drug_labels`,
+`health_search_drug_recalls`) and the USCDI / FHIR R4 tools (`health_normalize_fhir`,
+`health_read_fhir`) add a `receipt` object to each result. The receipt records
+`schema_version` (`service.receipt.v1`), `service`, `tool`, `generated_at`,
+`canonical_payload_sha256`, `input_sha256`, `read_only: true`, `no_patient_storage: true`
+and `offline`. `canonical_payload_sha256` is the SHA-256 of the canonical JSON form
+(sorted keys, compact separators, UTF-8) of every other top-level field of the result.
+`aria_healthcare.receipt.verify_receipt(result)` recomputes that hash and returns `False`
+if any output field changed. All existing result fields are kept, and receipts are not
+stored in the workspace. A receipt shows that an output is unchanged; it does not
+authenticate the source data.
+
 - `health_search_trials(condition?, intervention?, term?, status?, phase?, limit?)`
   searches ClinicalTrials.gov API v2. At least one of `condition`, `intervention` or
   `term` is required. `status` and `phase` are enumerated registry values. Each hit

@@ -14,6 +14,7 @@ from .clinicaltrials import ClinicalTrialsClient
 from .openfda import OpenFDAClient
 from .fhir import FhirReader, normalize_document
 from .pubmed import bounded_text, canonical, digest, pmid
+from . import receipt
 
 
 def now():
@@ -100,29 +101,53 @@ class ResearchService:
         self._save("search", identifier, result)
         return {"search_id": identifier, **result}
 
+    def _receipt(self, result, tool, tool_input, *, offline):
+        """Attach the unified verifiable receipt; input_sha256 covers the normalized tool arguments."""
+        if not isinstance(result, dict):
+            return result
+        existing = result.get("input_sha256")
+        input_sha256 = existing if isinstance(existing, str) else digest(tool_input)
+        return receipt.attach_receipt(result, service="healthcare-service", tool=tool, input_sha256=input_sha256,
+                                      read_only=True, no_patient_storage=True, offline=offline)
+
     def normalize_fhir(self, fhir_json, redact_identifiers=True):
-        return normalize_document(fhir_json, redact_identifiers)
+        result = normalize_document(fhir_json, redact_identifiers)
+        return self._receipt(result, "health_normalize_fhir",
+                             {"fhir_json": fhir_json, "redact_identifiers": redact_identifiers}, offline=True)
 
     def read_fhir(self, base_url, resource_type, resource_id=None, patient=None, category=None, code=None,
                   status=None, date=None, limit=20, redact_identifiers=True):
-        return self.fhir.read(base_url, redact_identifiers, resource_type=resource_type, resource_id=resource_id,
-                              patient=patient, category=category, code=code, status=status, date=date, limit=limit)
+        result = self.fhir.read(base_url, redact_identifiers, resource_type=resource_type, resource_id=resource_id,
+                                patient=patient, category=category, code=code, status=status, date=date, limit=limit)
+        tool_input = {"base_url": base_url, "resource_type": resource_type, "resource_id": resource_id,
+                      "patient": patient, "category": category, "code": code, "status": status, "date": date,
+                      "limit": limit, "redact_identifiers": redact_identifiers}
+        return self._receipt(result, "health_read_fhir", tool_input, offline=False)
 
     def search_trials(self, condition=None, intervention=None, term=None, status=None, phase=None, limit=10):
-        return self.trials.search(condition=condition, intervention=intervention, term=term,
-                                  status=status, phase=phase, limit=limit)
+        result = self.trials.search(condition=condition, intervention=intervention, term=term,
+                                    status=status, phase=phase, limit=limit)
+        tool_input = {"condition": condition, "intervention": intervention, "term": term, "status": status,
+                      "phase": phase, "limit": limit}
+        return self._receipt(result, "health_search_trials", tool_input, offline=False)
 
     def trial(self, identifier):
-        return self.trials.fetch(identifier)
+        result = self.trials.fetch(identifier)
+        return self._receipt(result, "health_fetch_trial", {"nct_id": identifier}, offline=False)
 
     def drug_adverse_events(self, drug, reaction=None, serious_only=False, limit=10):
-        return self.openfda.adverse_events(drug, reaction=reaction, serious_only=serious_only, limit=limit)
+        result = self.openfda.adverse_events(drug, reaction=reaction, serious_only=serious_only, limit=limit)
+        tool_input = {"drug": drug, "reaction": reaction, "serious_only": serious_only, "limit": limit}
+        return self._receipt(result, "health_search_drug_adverse_events", tool_input, offline=False)
 
     def drug_labels(self, drug, limit=5):
-        return self.openfda.labels(drug, limit=limit)
+        result = self.openfda.labels(drug, limit=limit)
+        return self._receipt(result, "health_search_drug_labels", {"drug": drug, "limit": limit}, offline=False)
 
     def drug_recalls(self, drug=None, classification=None, status=None, limit=10):
-        return self.openfda.recalls(drug=drug, classification=classification, status=status, limit=limit)
+        result = self.openfda.recalls(drug=drug, classification=classification, status=status, limit=limit)
+        tool_input = {"drug": drug, "classification": classification, "status": status, "limit": limit}
+        return self._receipt(result, "health_search_drug_recalls", tool_input, offline=False)
 
     def article(self, identifier, refresh=False):
         identifier = pmid(identifier)
